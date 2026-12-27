@@ -53,8 +53,8 @@
           <summary data-i18n="moreTimes">Special and forbidden times</summary>
           <section aria-labelledby="special-heading">
             <h2 id="special-heading" data-i18n="specialTimes">Special times</h2>
-            <div class="time-row"><span data-i18n="sehriEnds">Sehri ends (Fajr)</span><strong id="sehri">—</strong></div>
-            <div class="time-row"><span data-i18n="iftarLabel">Iftar (Maghrib)</span><strong id="iftar">—</strong></div>
+            <div class="time-row"><span><span data-i18n="sehriEnds">Sehri ends</span> <small id="sehri-date"></small></span><strong id="sehri">—</strong></div>
+            <div class="time-row"><span><span data-i18n="iftarLabel">Iftar (Maghrib)</span> <small id="iftar-date"></small></span><strong id="iftar">—</strong></div>
             <div class="time-row"><span data-i18n="tahajjudLabel">Tahajjud (last third)</span><strong id="tahajjud">—</strong></div>
             <p id="tahajjud-note" class="help-text" data-i18n="tahajjudPlaceholder">Tonight, until tomorrow's Fajr</p>
           </section>
@@ -141,7 +141,7 @@
             <div><label for="adjust-asr" data-i18n="asr">Asr</label><select id="adjust-asr" name="adjust-asr"></select></div>
             <div><label for="adjust-maghrib" data-i18n="maghrib">Maghrib</label><select id="adjust-maghrib" name="adjust-maghrib"></select></div>
             <div><label for="adjust-isha" data-i18n="isha">Isha</label><select id="adjust-isha" name="adjust-isha"></select></div>
-            <div><label for="adjust-sehri" data-i18n="sehriMargin">Sehri before Fajr</label><select id="adjust-sehri" name="adjust-sehri"></select></div>
+            <div><label for="adjust-sehri" data-i18n="sehriMargin">End Sehri earlier by</label><select id="adjust-sehri" name="adjust-sehri"></select></div>
           </div>
           <label for="hijri-offset" data-i18n="hijriOffset">Hijri date (days)</label>
           <select id="hijri-offset" name="hijri-offset"></select>
@@ -149,7 +149,10 @@
 
         <div class="form-divider"></div>
         <h3 data-i18n="location">Location</h3>
-        <p class="field-help" data-i18n="locationHelp">Use GPS or enter coordinates manually.</p>
+        <p class="field-help" data-i18n="locationHelp">Choose your district, use GPS, or enter coordinates manually.</p>
+        <label for="district" data-i18n="district">District (Bangladesh)</label>
+        <select id="district" name="district"></select>
+        <p class="field-help" data-i18n="districtHelp">In Bangladesh, Sehri, Fajr and Maghrib follow the Islamic Foundation for your district (Karachi method).</p>
         <button type="button" id="gps-button" class="secondary-button" data-i18n="useGps">Use GPS</button>
         <div class="coordinate-fields">
           <div><label for="latitude" data-i18n="latitude">Latitude</label><input id="latitude" name="latitude" type="number" step="any" min="-90" max="90" required placeholder="23.8103" /></div>

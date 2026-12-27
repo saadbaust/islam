@@ -1,5 +1,6 @@
 import { CalculationMethod, Coordinates, HighLatitudeRule, Madhab, PrayerTimes } from 'adhan';
 import { dayKey, timetableKey } from './aladhan.js';
+import { foundationTimes } from './foundation.js';
 
 // Some browsers support the Hijri calendar but do not include its month names.
 const HIJRI_MONTHS = {
@@ -62,13 +63,17 @@ export function calculateDay(location, settings, instant, offset = 0, timetable 
   const sunrise = new Date(calculated.sunrise.getTime() - (params.methodAdjustments.sunrise || 0) * 60000);
   const solarNoon = new Date(calculated.dhuhr.getTime() - (params.methodAdjustments.dhuhr || 0) * 60000);
   const online = onlineTimes(location, settings, date, timetable);
+  // The Foundation's times assume the 18 degree dawn that the Karachi method also uses.
+  const foundation = location.district && settings.method === 'Karachi' ? foundationTimes(location.district, date) : null;
+  const base = { ...(online || calculated), ...(foundation && { fajr: foundation.fajr, maghrib: foundation.maghrib }) };
   const adjustments = settings.adjustments || {};
   const times = { sunset: calculated.sunset };
   for (const name of PRAYERS) {
-    times[name] = new Date((online || calculated)[name].getTime() + (adjustments[name] || 0) * 60000);
+    times[name] = new Date(base[name].getTime() + (adjustments[name] || 0) * 60000);
   }
-  const sehri = new Date(times.fajr.getTime() - (adjustments.sehri || 0) * 60000);
-  return { times, sehri, sunrise, solarNoon, source: online ? 'aladhan' : 'local' };
+  const dawn = foundation ? foundation.sehri : times.fajr;
+  const sehri = new Date(dawn.getTime() - (adjustments.sehri || 0) * 60000);
+  return { times, dawn, sehri, foundation, sunrise, solarNoon, source: online ? 'aladhan' : 'local' };
 }
 
 export function getSchedule(location, settings, now = new Date(), timetable = null) {
@@ -85,9 +90,9 @@ export function getSchedule(location, settings, now = new Date(), timetable = nu
   const next = events.find((event) => event.time > now);
   if (!current || !next) throw calculationError('scheduleError', 'The prayer schedule is unavailable. Please consult a local timetable.');
   const betweenPrayers = now >= sunrise && now < times.dhuhr;
-  const tahajjudToday = now < times.fajr;
+  const tahajjudToday = now < today.dawn;
   const nightStart = tahajjudToday ? yesterday.times.maghrib : times.maghrib;
-  const nightEnd = tahajjudToday ? times.fajr : tomorrow.times.fajr;
+  const nightEnd = tahajjudToday ? today.dawn : tomorrow.dawn;
   const nightLength = nightEnd - nightStart;
   if (nightLength <= 0) throw calculationError('nightError', 'The night prayer schedule is unavailable. Please consult a local timetable.');
   return {
@@ -95,6 +100,8 @@ export function getSchedule(location, settings, now = new Date(), timetable = nu
     current: betweenPrayers ? null : current,
     currentEnd: betweenPrayers ? null : current.name === 'fajr' ? sunrise : next.time,
     next,
+    nextSehri: now < today.sehri ? today.sehri : tomorrow.sehri,
+    nextIftar: now < times.maghrib ? times.maghrib : tomorrow.times.maghrib,
     tahajjud: new Date(nightStart.getTime() + nightLength * 2 / 3),
     tahajjudEnd: nightEnd,
     tahajjudToday,
