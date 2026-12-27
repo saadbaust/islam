@@ -1,6 +1,12 @@
 import { CalculationMethod, Coordinates, HighLatitudeRule, Madhab, PrayerTimes } from 'adhan';
 import { dayKey, timetableKey } from './aladhan.js';
 
+// Some browsers support the Hijri calendar but do not include its month names.
+const HIJRI_MONTHS = {
+  en: ['Muharram', 'Safar', 'Rabiʻ I', 'Rabiʻ II', 'Jumada I', 'Jumada II', 'Rajab', 'Shaʻban', 'Ramadan', 'Shawwal', 'Dhuʻl-Qiʻdah', 'Dhuʻl-Hijjah'],
+  bn: ['মুহাররম', 'সফর', 'রবিউল আউয়াল', 'রবিউস সানি', 'জমাদিউল আউয়াল', 'জমাদিউস সানি', 'রজব', 'শাবান', 'রমজান', 'শাওয়াল', 'জিলকদ', 'জিলহজ'],
+};
+
 export const PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 
 function calculationError(code, message) {
@@ -135,14 +141,19 @@ export function formatDates(now, timeZone, language = 'en', hijriOffset = 0) {
   const locale = language === 'bn' ? 'bn-BD' : 'en';
   const options = { timeZone, day: 'numeric', month: 'long', year: 'numeric' };
   const gregorian = new Intl.DateTimeFormat(locale, { ...options, calendar: 'gregory', weekday: 'long' }).format(now);
-  const hijriFormatter = new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC', calendar: 'islamic-umalqura' });
+  const hijriFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC', calendar: 'islamic-umalqura', numberingSystem: 'latn', day: 'numeric', month: 'numeric', year: 'numeric',
+  });
   if (hijriFormatter.resolvedOptions().calendar !== 'islamic-umalqura') {
     return { gregorian, hijri: null };
   }
   const date = calendarDate(now, timeZone, hijriOffset);
   const hijriDay = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12);
-  const hijri = hijriFormatter.formatToParts(hijriDay).map((part) =>
-    part.type === 'era' && language === 'bn' ? 'হিজরি' : part.value,
-  ).join('');
+  const parts = hijriFormatter.formatToParts(hijriDay);
+  const [day, month, year] = ['day', 'month', 'year'].map((type) => Number(parts.find((part) => part.type === type)?.value));
+  const monthName = HIJRI_MONTHS[language === 'bn' ? 'bn' : 'en'][month - 1];
+  if (!day || !year || !monthName) return { gregorian, hijri: null };
+  const number = new Intl.NumberFormat(locale, { useGrouping: false });
+  const hijri = language === 'bn' ? `${number.format(day)} ${monthName}, ${number.format(year)} হিজরি` : `${monthName} ${day}, ${year} AH`;
   return { gregorian, hijri };
 }

@@ -8,5 +8,7 @@ New users start with the Karachi method, Hanafi Asr and Bangla. Settings can shi
 
 The Quran tab streams As-Sudais's recitation from the files Quran.com uses (`download.quranicaudio.com`). Audio is never stored in this repository. `src/surahs.js` holds the surah names, ayah counts and file sizes.
 
+Duas are in [`duas.txt`](duas.txt). The top of the file explains the format. After a change on `main`, the site updates by itself; if the file has a mistake, the deployment stops and its test names the line to fix.
+
 GitHub Pages must use **GitHub Actions** as its source. The deployment workflow builds the app and publishes `dist` on pushes to `main`; publishing the repository source directly will not load the app's styles or scripts.
 

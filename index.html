@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#183c38" />
-    <meta name="description" content="Prayer times for your location, and Quran recitation." />
+    <meta name="description" content="Prayer times for your location, duas and Quran recitation." />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
@@ -67,6 +67,9 @@
           </section>
         </details>
       </main>
+      <main id="view-dua" hidden>
+        <div id="dua-list"></div>
+      </main>
       <main id="view-quran" hidden>
         <p class="date-line"><strong data-i18n="reciter">Abdur-Rahman as-Sudais</strong></p>
         <p class="date-note" data-i18n="quranNote">Audio from Quran.com. Playing uses the internet; the size is shown for each surah.</p>
@@ -93,6 +96,7 @@
       </section>
       <nav class="tabs" data-i18n-aria-label="tabsLabel" aria-label="Sections">
         <a id="tab-prayer" href="#prayer" data-i18n="tabPrayer">Prayer</a>
+        <a id="tab-dua" href="#dua" data-i18n="dua">Dua</a>
         <a id="tab-quran" href="#quran" data-i18n="quran">Quran</a>
       </nav>
     </div>

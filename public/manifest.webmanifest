@@ -1,7 +1,7 @@
 {
   "name": "Still — Prayer times",
   "short_name": "Still",
-  "description": "Prayer times and Quran recitation, without ads.",
+  "description": "Prayer times, duas and Quran recitation, without ads.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

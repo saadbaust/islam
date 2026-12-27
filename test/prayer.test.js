@@ -110,3 +110,19 @@ test('Hijri adjustment shifts only the Hijri date', () => {
     gregorian: 'Tuesday, March 10, 2026', hijri: 'Ramadan 20, 1447 AH',
   });
 });
+
+test('Hijri months are named by the app, not the browser', (t) => {
+  // Some browsers have the Hijri calendar but no month names, and give a number instead.
+  const original = Intl.DateTimeFormat.prototype.formatToParts;
+  t.mock.method(Intl.DateTimeFormat.prototype, 'formatToParts', function (date) {
+    const parts = original.call(this, date);
+    if (!this.resolvedOptions().calendar.startsWith('islamic')) return parts;
+    return parts.map((part) => (part.type === 'month' && !/^\d+$/.test(part.value) ? { ...part, value: '9' } : part));
+  });
+  const now = new Date('2026-03-10T06:00:00Z');
+  assert.equal(formatDates(now, 'Asia/Dhaka').hijri, 'Ramadan 21, 1447 AH');
+  assert.equal(formatDates(now, 'Asia/Dhaka', 'bn').hijri, '২১ রমজান, ১৪৪৭ হিজরি');
+  const months = new Set();
+  for (let day = 0; day < 355; day += 5) months.add(formatDates(new Date(now.getTime() + day * 86400000), 'Asia/Dhaka', 'bn').hijri.split(/[ ,]/).slice(1, -2).join(' ').trim());
+  assert.equal(months.size, 12);
+});

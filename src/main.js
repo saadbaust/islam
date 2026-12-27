@@ -3,6 +3,7 @@ import '@fontsource/noto-sans-bengali/bengali-600.css';
 import '@fontsource/noto-sans-bengali/bengali-700.css';
 import './style.css';
 import { fetchTimetable, needsRefresh, timetableKey } from './aladhan.js';
+import { renderDuas } from './dua-view.js';
 import { messages, translate } from './i18n.js';
 import { PRAYERS, formatCountdown, formatDates, formatTime, getSchedule, remainingFraction, validTimeZone } from './prayer.js';
 import { createQuran } from './quran.js';
@@ -30,7 +31,8 @@ let lastAttempt = 0;
 let updatingKey = null;
 let nextUpdateTry = 0;
 let view = null;
-const scrollPositions = { prayer: 0, quran: 0 };
+const viewTitles = { prayer: 'appTitle', dua: 'dua', quran: 'quran' };
+const scrollPositions = { prayer: 0, dua: 0, quran: 0 };
 
 function t(key, values) {
   return translate(settings.language, key, values);
@@ -138,16 +140,17 @@ function renderSource() {
 }
 
 function renderTitle() {
-  document.title = t(view === 'quran' ? 'quran' : 'appTitle');
+  document.title = t(viewTitles[view || 'prayer']);
   $('page-title').textContent = document.title;
 }
 
 function showView() {
-  const next = window.location.hash === '#quran' ? 'quran' : 'prayer';
+  const requested = window.location.hash.slice(1);
+  const next = Object.hasOwn(viewTitles, requested) ? requested : 'prayer';
   if (next === view) return;
   if (view) scrollPositions[view] = window.scrollY;
   view = next;
-  for (const name of ['prayer', 'quran']) {
+  for (const name of Object.keys(viewTitles)) {
     $(`view-${name}`).hidden = name !== view;
     if (name === view) $(`tab-${name}`).setAttribute('aria-current', 'page');
     else $(`tab-${name}`).removeAttribute('aria-current');
@@ -167,6 +170,7 @@ function applyLanguage() {
   renderChoices();
   renderTitle();
   quran.refresh();
+  renderDuas($('dua-list'), settings.language, t);
   if (status) showStatus(status.key, status.isError);
   if (formError) showFormError(formError);
   renderDates(new Date());
