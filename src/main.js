@@ -1,0 +1,265 @@
+import '@fontsource/noto-sans-bengali/bengali-400.css';
+import '@fontsource/noto-sans-bengali/bengali-600.css';
+import '@fontsource/noto-sans-bengali/bengali-700.css';
+import './style.css';
+import { messages, translate } from './i18n.js';
+import { PRAYERS, formatCountdown, formatDates, formatTime, getSchedule, remainingFraction, validTimeZone } from './prayer.js';
+
+const $ = (id) => document.getElementById(id);
+const storageKey = 'still-settings-v1';
+const defaults = { method: 'MuslimWorldLeague', madhab: 'Shafi', language: 'en' };
+const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+let settings = { ...defaults };
+let location = null;
+let schedule = null;
+let lastDay = '';
+let lastTick = null;
+let locationRequest = 0;
+let status = null;
+let formError = null;
+
+function t(key, values) {
+  return translate(settings.language, key, values);
+}
+
+function showStatus(key, isError = false) {
+  status = key ? { key, isError } : null;
+  $('status').textContent = status ? t(status.key) : '';
+  $('status').classList.toggle('notice-error', isError);
+  $('status').hidden = !status;
+  if (!location && ['noGps', 'noDeviceZone', 'permissionDeniedEmpty', 'gpsUnavailableEmpty'].includes(key)) {
+    $('current-name').textContent = t('locationNeeded');
+  }
+}
+
+function showFormError(key) {
+  formError = key;
+  $('form-error').textContent = key ? t(key) : '';
+  $('form-error').hidden = !key;
+}
+
+function storeSettings() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify({ settings, location }));
+  } catch {
+    showStatus('storageWriteError', true);
+  }
+}
+
+function restoreSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+    if (saved?.settings) settings = { ...defaults, ...saved.settings };
+    if (!messages[settings.language]) settings.language = defaults.language;
+    if (saved?.location) location = saved.location;
+  } catch {
+    showStatus('storageReadError', true);
+  }
+}
+
+function applyLanguage() {
+  document.documentElement.lang = settings.language;
+  document.title = t('appTitle');
+  document.querySelectorAll('[data-i18n]').forEach((element) => {
+    element.textContent = t(element.dataset.i18n);
+  });
+  document.querySelectorAll('[data-i18n-aria-label]').forEach((element) => {
+    element.setAttribute('aria-label', t(element.dataset.i18nAriaLabel));
+  });
+  if (status) showStatus(status.key, status.isError);
+  if (formError) showFormError(formError);
+  renderDates(new Date());
+  if (location) render();
+}
+
+function displayTime(date) {
+  return formatTime(date, location.timeZone, settings.language);
+}
+
+function dateKey(now) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: location.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+function updateCountdown(now) {
+  $('countdown').textContent = t('countdown', { duration: formatCountdown(schedule.next.time - now, settings.language) });
+  $('current-progress').hidden = !schedule.current;
+  if (!schedule.current) return;
+  const duration = formatCountdown(schedule.currentEnd - now, settings.language);
+  const text = t(schedule.current.name === 'fajr' ? 'fajrRemaining' : 'currentRemaining', {
+    duration, prayer: t(schedule.current.name),
+  });
+  const percent = remainingFraction(schedule.current.time, schedule.currentEnd, now) * 100;
+  $('current-remaining').textContent = text;
+  $('progress-fill').style.width = `${percent}%`;
+  $('progress-track').setAttribute('aria-label', t('progressLabel'));
+  $('progress-track').setAttribute('aria-valuenow', String(Number(percent.toFixed(2))));
+  $('progress-track').setAttribute('aria-valuetext', text);
+}
+
+function renderDates(now) {
+  const dates = formatDates(now, location?.timeZone || deviceTimeZone, settings.language);
+  $('today-date').textContent = dates.gregorian;
+  $('hijri-date').textContent = dates.hijri || t('hijriUnavailable');
+}
+
+function render(now = new Date()) {
+  if (!location) return;
+  try {
+    schedule = getSchedule(location, settings, now);
+    lastDay = dateKey(now);
+    const { times } = schedule.today;
+    renderDates(now);
+    $('hero-title').textContent = t(schedule.current ? 'currentPrayer' : 'betweenPrayers');
+    $('current-name').textContent = schedule.current ? t(schedule.current.name) : t('fajrEnded');
+    $('current-time').textContent = schedule.current ? t('startedAt', { time: displayTime(schedule.current.time) }) : '';
+    $('next-name').textContent = t(schedule.next.name);
+    $('next-time').textContent = displayTime(schedule.next.time);
+    updateCountdown(now);
+    const list = $('prayer-list');
+    list.replaceChildren();
+    for (const name of PRAYERS) {
+      const row = document.createElement('div');
+      row.className = 'prayer-row';
+      const currentToday = schedule.current?.name === name && schedule.current.time.getTime() === times[name].getTime();
+      if (currentToday) row.classList.add('active');
+      const label = document.createElement('span');
+      label.className = 'prayer-name';
+      label.textContent = t(name);
+      if (currentToday) {
+        const badge = document.createElement('small');
+        badge.textContent = t('current');
+        label.append(' ', badge);
+      }
+      const time = document.createElement('strong');
+      time.textContent = displayTime(times[name]);
+      row.append(label, time);
+      list.append(row);
+    }
+    $('sunrise').textContent = displayTime(schedule.today.sunrise);
+    $('sehri').textContent = displayTime(times.fajr);
+    $('iftar').textContent = displayTime(times.maghrib);
+    $('tahajjud').textContent = displayTime(schedule.tahajjud);
+    $('tahajjud-note').textContent = t('tahajjudUntil', { time: displayTime(schedule.tahajjudEnd) });
+    for (const name of ['sunrise', 'noon', 'sunset']) {
+      $(`forbidden-${name}`).textContent = schedule.forbidden[name].map(displayTime).join(' – ');
+    }
+  } catch (error) {
+    schedule = null;
+    $('hero-title').textContent = t('currentPrayer');
+    $('current-name').textContent = t('timesUnavailable');
+    $('current-time').textContent = '—';
+    $('next-name').textContent = '—';
+    $('next-time').textContent = '—';
+    $('countdown').textContent = '—';
+    $('current-progress').hidden = true;
+    $('prayer-list').replaceChildren();
+    for (const id of ['sunrise', 'sehri', 'iftar', 'tahajjud', 'forbidden-sunrise', 'forbidden-noon', 'forbidden-sunset']) $(id).textContent = '—';
+    if (!error.code || !messages.en[error.code]) console.error(error);
+    showStatus(error.code && messages.en[error.code] ? error.code : 'unexpectedError', true);
+  }
+}
+
+function populateForm() {
+  $('language').value = settings.language;
+  $('method').value = settings.method;
+  $('madhab').value = settings.madhab;
+  $('latitude').value = location?.latitude ?? '';
+  $('longitude').value = location?.longitude ?? '';
+  $('timezone').value = location?.timeZone || deviceTimeZone || '';
+  showFormError(null);
+}
+
+function openSettings() {
+  populateForm();
+  $('settings-dialog').showModal();
+}
+
+function requestLocation() {
+  const request = ++locationRequest;
+  if (!navigator.geolocation) {
+    showStatus('noGps', true);
+    return;
+  }
+  showStatus(location ? 'updatingGps' : 'findingLocation');
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      if (request !== locationRequest) return;
+      if (!deviceTimeZone || !validTimeZone(deviceTimeZone)) {
+        showStatus('noDeviceZone', true);
+        return;
+      }
+      location = { latitude: position.coords.latitude, longitude: position.coords.longitude, timeZone: deviceTimeZone, source: 'gps' };
+      showStatus(null);
+      render();
+      storeSettings();
+      if ($('settings-dialog').open) {
+        $('latitude').value = location.latitude;
+        $('longitude').value = location.longitude;
+        $('timezone').value = location.timeZone;
+      }
+    },
+    (error) => {
+      if (request !== locationRequest) return;
+      const key = error.code === 1 ? 'permissionDenied' : 'gpsUnavailable';
+      showStatus(`${key}${location ? 'Saved' : 'Empty'}`, true);
+    },
+    { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 },
+  );
+}
+
+$('location-button').addEventListener('click', openSettings);
+$('close-settings').addEventListener('click', () => $('settings-dialog').close());
+$('gps-button').addEventListener('click', requestLocation);
+$('language').addEventListener('change', () => {
+  settings.language = $('language').value;
+  applyLanguage();
+  storeSettings();
+});
+$('settings-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const timeZone = $('timezone').value.trim();
+  const latitude = Number($('latitude').value);
+  const longitude = Number($('longitude').value);
+  if (!$('latitude').value || !$('longitude').value || !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+      latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+    showFormError('invalidCoordinates');
+    return;
+  }
+  if (!validTimeZone(timeZone)) {
+    showFormError('invalidZone');
+    return;
+  }
+  const unchangedGps = location?.source === 'gps' && location.latitude === latitude &&
+    location.longitude === longitude && location.timeZone === timeZone;
+  locationRequest++;
+  location = { latitude, longitude, timeZone, source: unchangedGps ? 'gps' : 'manual' };
+  settings = { ...settings, method: $('method').value, madhab: $('madhab').value };
+  $('settings-dialog').close();
+  showStatus(null);
+  render();
+  storeSettings();
+});
+
+restoreSettings();
+applyLanguage();
+if (!location || location.source === 'gps') requestLocation();
+setInterval(() => {
+  const now = new Date();
+  if (!location || !schedule) {
+    renderDates(now);
+    return;
+  }
+  if (dateKey(now) !== lastDay || now >= schedule.next.time ||
+      (schedule.currentEnd && now >= schedule.currentEnd) || (lastTick && now < lastTick)) {
+    render(now);
+  } else {
+    updateCountdown(now);
+  }
+  lastTick = now;
+}, 1000);
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {
+    showStatus('offlineError', true);
+  });
+}
