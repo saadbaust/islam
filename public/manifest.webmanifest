@@ -1,7 +1,7 @@
 {
   "name": "Still — Prayer times",
   "short_name": "Still",
-  "description": "A quiet, simple prayer time companion.",
+  "description": "Prayer times and Quran recitation, without ads.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

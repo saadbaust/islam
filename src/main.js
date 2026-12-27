@@ -5,6 +5,7 @@ import './style.css';
 import { fetchTimetable, needsRefresh, timetableKey } from './aladhan.js';
 import { messages, translate } from './i18n.js';
 import { PRAYERS, formatCountdown, formatDates, formatTime, getSchedule, remainingFraction, validTimeZone } from './prayer.js';
+import { createQuran } from './quran.js';
 
 const $ = (id) => document.getElementById(id);
 const storageKey = 'still-settings-v1';
@@ -28,6 +29,8 @@ let timetable = null;
 let lastAttempt = 0;
 let updatingKey = null;
 let nextUpdateTry = 0;
+let view = null;
+const scrollPositions = { prayer: 0, quran: 0 };
 
 function t(key, values) {
   return translate(settings.language, key, values);
@@ -134,9 +137,27 @@ function renderSource() {
   $('source-note').textContent = t('sourceOnline', { date });
 }
 
+function renderTitle() {
+  document.title = t(view === 'quran' ? 'quran' : 'appTitle');
+  $('page-title').textContent = document.title;
+}
+
+function showView() {
+  const next = window.location.hash === '#quran' ? 'quran' : 'prayer';
+  if (next === view) return;
+  if (view) scrollPositions[view] = window.scrollY;
+  view = next;
+  for (const name of ['prayer', 'quran']) {
+    $(`view-${name}`).hidden = name !== view;
+    if (name === view) $(`tab-${name}`).setAttribute('aria-current', 'page');
+    else $(`tab-${name}`).removeAttribute('aria-current');
+  }
+  renderTitle();
+  window.scrollTo(0, scrollPositions[view]);
+}
+
 function applyLanguage() {
   document.documentElement.lang = settings.language;
-  document.title = t('appTitle');
   document.querySelectorAll('[data-i18n]').forEach((element) => {
     element.textContent = t(element.dataset.i18n);
   });
@@ -144,6 +165,8 @@ function applyLanguage() {
     element.setAttribute('aria-label', t(element.dataset.i18nAriaLabel));
   });
   renderChoices();
+  renderTitle();
+  quran.refresh();
   if (status) showStatus(status.key, status.isError);
   if (formError) showFormError(formError);
   renderDates(new Date());
@@ -332,8 +355,12 @@ $('settings-form').addEventListener('submit', (event) => {
 });
 window.addEventListener('online', updateNow);
 
+window.addEventListener('hashchange', showView);
+
 restoreSettings();
+const quran = createQuran({ t, getLanguage: () => settings.language });
 applyLanguage();
+showView();
 updateTimetable();
 if (!location || location.source === 'gps') requestLocation();
 setInterval(() => {

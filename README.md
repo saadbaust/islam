@@ -6,5 +6,7 @@ The five daily prayer times come from the [AlAdhan API](https://aladhan.com/pray
 
 New users start with the Karachi method, Hanafi Asr and Bangla. Settings can shift each prayer by up to 30 minutes, end Sehri before Fajr, and move the Hijri date by up to 2 days.
 
+The Quran tab streams As-Sudais's recitation from the files Quran.com uses (`download.quranicaudio.com`). Audio is never stored in this repository. `src/surahs.js` holds the surah names, ayah counts and file sizes.
+
 GitHub Pages must use **GitHub Actions** as its source. The deployment workflow builds the app and publishes `dist` on pushes to `main`; publishing the repository source directly will not load the app's styles or scripts.
 

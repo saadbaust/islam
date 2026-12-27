@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#183c38" />
-    <meta name="description" content="Prayer times for your location." />
+    <meta name="description" content="Prayer times for your location, and Quran recitation." />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
@@ -13,10 +13,10 @@
   <body>
     <div class="app">
       <header class="topbar">
-        <h1 data-i18n="appTitle">Prayer times</h1>
+        <h1 id="page-title" data-i18n="appTitle">Prayer times</h1>
         <button class="settings-button" id="location-button" type="button" data-i18n="settings">Settings</button>
       </header>
-      <main>
+      <main id="view-prayer">
         <p id="today-date" class="date-line" data-i18n="datePlaceholder">Today</p>
         <p id="hijri-date" class="date-line hijri-date"></p>
         <p class="date-note" data-i18n="hijriNote">Hijri date is approximate and may differ from local moon sightings.</p>
@@ -67,6 +67,34 @@
           </section>
         </details>
       </main>
+      <main id="view-quran" hidden>
+        <p class="date-line"><strong data-i18n="reciter">Abdur-Rahman as-Sudais</strong></p>
+        <p class="date-note" data-i18n="quranNote">Audio from Quran.com. Playing uses the internet; the size is shown for each surah.</p>
+        <div id="surah-list" class="surah-list"></div>
+      </main>
+    </div>
+
+    <div class="dock">
+      <section id="player" class="player" data-i18n-aria-label="playerLabel" aria-label="Quran player" hidden>
+        <div class="player-heading">
+          <strong id="player-name"></strong>
+          <button id="player-mode" class="player-mode" type="button"></button>
+        </div>
+        <p id="player-message" class="player-message" role="status" hidden></p>
+        <div class="player-seek">
+          <input id="player-seek" type="range" min="0" max="1" step="1" value="0" data-i18n-aria-label="seek" aria-label="Position" />
+          <span id="player-time">0:00</span>
+        </div>
+        <div class="player-buttons">
+          <button id="player-previous" type="button" data-i18n-aria-label="previousSurah" aria-label="Previous surah"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM19 5v14L9 12z"/></svg></button>
+          <button id="player-toggle" class="player-toggle" type="button" aria-label="Play"><svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg><svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+          <button id="player-next" type="button" data-i18n-aria-label="nextSurah" aria-label="Next surah"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM5 5v14l10-7z"/></svg></button>
+        </div>
+      </section>
+      <nav class="tabs" data-i18n-aria-label="tabsLabel" aria-label="Sections">
+        <a id="tab-prayer" href="#prayer" data-i18n="tabPrayer">Prayer</a>
+        <a id="tab-quran" href="#quran" data-i18n="quran">Quran</a>
+      </nav>
     </div>
 
     <dialog id="settings-dialog" aria-labelledby="settings-title">
