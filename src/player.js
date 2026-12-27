@@ -36,5 +36,6 @@ export function parseSaved(text) {
     position: known ? seconds(saved.position) : 0,
     duration: known ? seconds(saved.duration) : 0,
     mode: MODES.includes(saved?.mode) ? saved.mode : 'once',
+    closed: known && saved.closed === true,
   };
 }

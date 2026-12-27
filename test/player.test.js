@@ -32,9 +32,9 @@ test('formats positions in both languages', () => {
 });
 
 test('restores saved listening state and discards damaged values', () => {
-  const saved = { surah: 36, position: 120.5, duration: 900, mode: 'repeat' };
+  const saved = { surah: 36, position: 120.5, duration: 900, mode: 'repeat', closed: true };
   assert.deepEqual(parseSaved(JSON.stringify(saved)), saved);
-  const empty = { surah: null, position: 0, duration: 0, mode: 'once' };
+  const empty = { surah: null, position: 0, duration: 0, mode: 'once', closed: false };
   for (const bad of [null, '{', '5', '{"surah":115,"position":9}']) assert.deepEqual(parseSaved(bad), empty);
   assert.deepEqual(parseSaved('{"surah":2,"position":-4,"duration":"x","mode":"loud"}'), { ...empty, surah: 2 });
 });

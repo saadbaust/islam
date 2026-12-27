@@ -106,6 +106,14 @@ export function getSchedule(location, settings, now = new Date(), timetable = nu
   };
 }
 
+export function specialPeriod(schedule, now) {
+  const periods = [
+    ...Object.entries(schedule.forbidden).map(([name, [start, end]]) => ({ name, start, end })),
+    { name: 'tahajjud', start: schedule.tahajjud, end: schedule.tahajjudEnd },
+  ];
+  return periods.find(({ start, end }) => now >= start && now < end) || null;
+}
+
 export function formatTime(date, timeZone, language = 'en') {
   const formatter = new Intl.DateTimeFormat(language === 'bn' ? 'bn-BD' : 'en', {
     timeZone, hour: 'numeric', minute: '2-digit',

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateDay, calendarDate, formatCountdown, formatDates, getSchedule, remainingFraction, validTimeZone } from '../src/prayer.js';
+import { calculateDay, calendarDate, formatCountdown, formatDates, getSchedule, remainingFraction, specialPeriod, validTimeZone } from '../src/prayer.js';
 
 const dhaka = { latitude: 23.8103, longitude: 90.4125, timeZone: 'Asia/Dhaka' };
 const settings = { method: 'Karachi', madhab: 'Hanafi' };
@@ -125,4 +125,24 @@ test('Hijri months are named by the app, not the browser', (t) => {
   const months = new Set();
   for (let day = 0; day < 355; day += 5) months.add(formatDates(new Date(now.getTime() + day * 86400000), 'Asia/Dhaka', 'bn').hijri.split(/[ ,]/).slice(1, -2).join(' ').trim());
   assert.equal(months.size, 12);
+});
+
+test('finds the forbidden or Tahajjud period in progress, excluding its end', () => {
+  const day = getSchedule(dhaka, settings, instant);
+  const at = (time, shift = 0) => {
+    const now = new Date(time.getTime() + shift);
+    const period = specialPeriod(getSchedule(dhaka, settings, now), now);
+    return period && [period.name, period.end.getTime()];
+  };
+  for (const name of ['sunrise', 'noon', 'sunset']) {
+    const [start, end] = day.forbidden[name];
+    assert.deepEqual(at(start), [name, end.getTime()]);
+    assert.deepEqual(at(end, -1000), [name, end.getTime()]);
+    assert.equal(at(start, -1000), null);
+    assert.equal(at(end), null);
+  }
+  assert.deepEqual(at(day.tahajjud), ['tahajjud', day.tahajjudEnd.getTime()]);
+  assert.deepEqual(at(day.tahajjudEnd, -1000), ['tahajjud', day.tahajjudEnd.getTime()]);
+  assert.equal(at(day.tahajjud, -1000), null);
+  assert.equal(at(day.tahajjudEnd), null);
 });

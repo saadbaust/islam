@@ -8,7 +8,7 @@ const saveEvery = 5000;
 export function createQuran({ t, getLanguage }) {
   const audio = new Audio();
   audio.preload = 'none';
-  let state = { surah: null, position: 0, duration: 0, mode: 'once' };
+  let state = { surah: null, position: 0, duration: 0, mode: 'once', closed: false };
   let seekOnLoad = 0;
   let dragging = false;
   let message = null;
@@ -49,9 +49,16 @@ export function createQuran({ t, getLanguage }) {
   }
 
   function renderPlayer() {
-    $('player').hidden = !state.surah;
-    document.body.classList.toggle('has-player', Boolean(state.surah));
-    if (!state.surah) return;
+    const shown = Boolean(state.surah) && !state.closed;
+    $('player').hidden = !shown;
+    document.body.classList.toggle('has-player', shown);
+    for (const row of $('surah-list').children) {
+      const active = shown && Number(row.dataset.surah) === state.surah;
+      row.classList.toggle('active', active);
+      if (active) row.setAttribute('aria-current', 'true');
+      else row.removeAttribute('aria-current');
+    }
+    if (!shown) return;
     const playing = !audio.paused;
     $('player-name').textContent = nameOf(state.surah);
     $('player-toggle').classList.toggle('playing', playing);
@@ -60,12 +67,6 @@ export function createQuran({ t, getLanguage }) {
     $('player-next').disabled = state.surah === LAST_SURAH;
     $('player-mode').textContent = t(`mode-${state.mode}`);
     $('player-mode').setAttribute('aria-label', t('modeLabel', { mode: t(`mode-${state.mode}`) }));
-    for (const row of $('surah-list').children) {
-      const active = Number(row.dataset.surah) === state.surah;
-      row.classList.toggle('active', active);
-      if (active) row.setAttribute('aria-current', 'true');
-      else row.removeAttribute('aria-current');
-    }
     renderPosition();
   }
 
@@ -79,6 +80,7 @@ export function createQuran({ t, getLanguage }) {
 
   function play() {
     if (!state.surah) return;
+    state.closed = false;
     showMessage(null);
     if (!audio.src || audio.error) {
       seekOnLoad = state.position;
@@ -89,11 +91,25 @@ export function createQuran({ t, getLanguage }) {
     audio.play().catch(() => renderPlayer());
   }
 
-  function select(surah, autoplay = true) {
+  function unload() {
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
-    state = { ...state, surah, position: 0, duration: 0 };
+  }
+
+  // Stops the audio but remembers the place, so choosing the same surah continues it.
+  function close() {
+    unload();
+    state.closed = true;
+    showMessage(null);
+    save();
+    renderPlayer();
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
+  }
+
+  function select(surah, autoplay = true) {
+    unload();
+    state = { ...state, surah, position: 0, duration: 0, closed: false };
     showMessage(null);
     save();
     renderPlayer();
@@ -181,6 +197,7 @@ export function createQuran({ t, getLanguage }) {
     else renderPlayer();
   });
 
+  $('player-close').addEventListener('click', close);
   $('player-toggle').addEventListener('click', toggle);
   $('player-previous').addEventListener('click', () => step(-1));
   $('player-next').addEventListener('click', () => step(1));

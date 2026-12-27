@@ -5,7 +5,7 @@ import './style.css';
 import { fetchTimetable, needsRefresh, timetableKey } from './aladhan.js';
 import { renderDuas } from './dua-view.js';
 import { messages, translate } from './i18n.js';
-import { PRAYERS, formatCountdown, formatDates, formatTime, getSchedule, remainingFraction, validTimeZone } from './prayer.js';
+import { PRAYERS, formatCountdown, formatDates, formatTime, getSchedule, remainingFraction, specialPeriod, validTimeZone } from './prayer.js';
 import { createQuran } from './quran.js';
 
 const $ = (id) => document.getElementById(id);
@@ -185,7 +185,24 @@ function dateKey(now) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: location.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
+function renderPeriod(now) {
+  const period = schedule && specialPeriod(schedule, now);
+  const forbidden = Boolean(period) && period.name !== 'tahajjud';
+  $('hero').classList.toggle('hero-forbidden', forbidden);
+  $('hero').classList.toggle('hero-tahajjud', Boolean(period) && !forbidden);
+  let text = '';
+  if (period) {
+    const time = displayTime(period.end);
+    const names = { sunrise: 'sunrise', noon: 'solarNoon', sunset: 'sunset' };
+    text = forbidden ? t('forbiddenNow', { name: t(names[period.name]), time }) : t('tahajjudNow', { time });
+  }
+  // Only touch the text when it changes, so screen readers do not repeat it every second.
+  if ($('period-note').textContent !== text) $('period-note').textContent = text;
+  $('period-note').hidden = !text;
+}
+
 function updateCountdown(now) {
+  renderPeriod(now);
   $('countdown').textContent = t('countdown', { duration: formatCountdown(schedule.next.time - now, settings.language) });
   $('current-progress').hidden = !schedule.current;
   if (!schedule.current) return;
@@ -253,6 +270,7 @@ function render(now = new Date()) {
     renderSource();
   } catch (error) {
     schedule = null;
+    renderPeriod(now);
     $('hero-title').textContent = t('currentPrayer');
     $('current-name').textContent = t('timesUnavailable');
     $('current-time').textContent = '—';

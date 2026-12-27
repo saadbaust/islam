@@ -22,7 +22,8 @@
         <p class="date-note" data-i18n="hijriNote">Hijri date is approximate and may differ from local moon sightings.</p>
         <div id="status" class="notice" role="status" aria-live="polite" hidden></div>
 
-        <section class="hero" aria-labelledby="hero-title">
+        <section class="hero" id="hero" aria-labelledby="hero-title">
+          <p id="period-note" class="period-note" role="status" hidden></p>
           <p class="card-label" id="hero-title" data-i18n="currentPrayer">Current prayer</p>
           <h2 id="current-name" data-i18n="findingTimes">Finding your times</h2>
           <p class="hero-time" id="current-time">—</p>
@@ -82,6 +83,7 @@
         <div class="player-heading">
           <strong id="player-name"></strong>
           <button id="player-mode" class="player-mode" type="button"></button>
+          <button id="player-close" class="player-close" type="button" data-i18n-aria-label="closePlayer" aria-label="Close player">×</button>
         </div>
         <p id="player-message" class="player-message" role="status" hidden></p>
         <div class="player-seek">
