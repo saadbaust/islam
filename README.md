@@ -2,5 +2,9 @@
 
 Run locally with `npm ci` and `npm run dev`. Run tests with `npm test` and create the production site with `npm run build`.
 
+The five daily prayer times come from the [AlAdhan API](https://aladhan.com/prayer-times-api). A year of times is saved on the device and refreshed every 30 days. Without saved or online data, the app calculates times itself with the `adhan` library, which also provides sunrise and the forbidden periods. Coordinates are rounded to two decimals (about 1 km) before they are sent to AlAdhan.
+
+New users start with the Karachi method, Hanafi Asr and Bangla. Settings can shift each prayer by up to 30 minutes, end Sehri before Fajr, and move the Hijri date by up to 2 days.
+
 GitHub Pages must use **GitHub Actions** as its source. The deployment workflow builds the app and publishes `dist` on pushes to `main`; publishing the repository source directly will not load the app's styles or scripts.
 

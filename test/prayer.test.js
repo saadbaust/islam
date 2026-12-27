@@ -75,3 +75,38 @@ test('Gregorian and Hijri dates use the location date and support Bangla', () =>
   assert.match(bangla.gregorian, /১০ মার্চ, ২০২৬/);
   assert.match(bangla.hijri, /২১ রমজান, ১৪৪৭ হিজরি/);
 });
+
+test('Tahajjud shows the night in progress before Fajr and the coming night after it', () => {
+  const night = getSchedule(dhaka, settings, new Date('2026-03-09T21:30:00Z'));
+  assert.equal(night.tahajjudToday, true);
+  assert.equal(calendarDate(night.tahajjud, 'Asia/Dhaka').getDate(), 10);
+  assert.equal(night.tahajjudEnd.getTime(), night.today.times.fajr.getTime());
+  const day = getSchedule(dhaka, settings, instant);
+  assert.equal(day.tahajjudToday, false);
+  assert.equal(calendarDate(day.tahajjudEnd, 'Asia/Dhaka').getDate(), 11);
+});
+
+test('keeps working between midnight and a late Isha', () => {
+  const nantes = { latitude: 47.218, longitude: -1.553, timeZone: 'Europe/Paris' };
+  const schedule = getSchedule(nantes, { method: 'MuslimWorldLeague', madhab: 'Shafi' }, new Date('2026-06-20T22:05:00Z'));
+  assert.equal(schedule.current.name, 'maghrib');
+  assert.equal(schedule.next.name, 'isha');
+});
+
+test('minute adjustments move prayers, Sehri and Iftar but not the sun', () => {
+  const plain = calculateDay(dhaka, settings, instant);
+  const adjusted = calculateDay(dhaka, { ...settings, adjustments: { fajr: 2, maghrib: 2, isha: -5, sehri: 3 } }, instant);
+  const moved = (name) => (adjusted.times[name] - plain.times[name]) / 60000;
+  assert.deepEqual(['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'].map(moved), [2, 0, 0, 2, -5]);
+  assert.equal((adjusted.times.fajr - adjusted.sehri) / 60000, 3);
+  assert.equal(adjusted.sunrise.getTime(), plain.sunrise.getTime());
+  assert.equal(adjusted.times.sunset.getTime(), plain.times.sunset.getTime());
+  assert.equal(adjusted.solarNoon.getTime(), plain.solarNoon.getTime());
+});
+
+test('Hijri adjustment shifts only the Hijri date', () => {
+  const now = new Date('2026-03-09T20:00:00Z');
+  assert.deepEqual(formatDates(now, 'Asia/Dhaka', 'en', -1), {
+    gregorian: 'Tuesday, March 10, 2026', hijri: 'Ramadan 20, 1447 AH',
+  });
+});

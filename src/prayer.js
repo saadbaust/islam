@@ -1,4 +1,5 @@
 import { CalculationMethod, Coordinates, HighLatitudeRule, Madhab, PrayerTimes } from 'adhan';
+import { dayKey, timetableKey } from './aladhan.js';
 
 export const PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 
@@ -25,7 +26,14 @@ export function calendarDate(instant, timeZone, offset = 0) {
   return new Date(value('year'), value('month') - 1, value('day') + offset, 12);
 }
 
-export function calculateDay(location, settings, instant, offset = 0) {
+function onlineTimes(location, settings, date, timetable) {
+  if (!timetable?.days || timetable.key !== timetableKey(location, settings)) return null;
+  const day = timetable.days[dayKey(date, Intl.DateTimeFormat().resolvedOptions().timeZone)];
+  if (!Array.isArray(day) || day.length !== PRAYERS.length || !day.every(Number.isFinite)) return null;
+  return Object.fromEntries(PRAYERS.map((name, i) => [name, new Date(day[i] * 60000)]));
+}
+
+export function calculateDay(location, settings, instant, offset = 0, timetable = null) {
   if (!Number.isFinite(location.latitude) || location.latitude < -90 || location.latitude > 90 ||
       !Number.isFinite(location.longitude) || location.longitude < -180 || location.longitude > 180 ||
       !validTimeZone(location.timeZone)) {
@@ -38,24 +46,32 @@ export function calculateDay(location, settings, instant, offset = 0) {
   const params = CalculationMethod[settings.method]();
   params.madhab = Madhab[settings.madhab];
   params.highLatitudeRule = HighLatitudeRule.recommended(coordinates);
-  const times = new PrayerTimes(coordinates, calendarDate(instant, location.timeZone, offset), params);
+  const date = calendarDate(instant, location.timeZone, offset);
+  const calculated = new PrayerTimes(coordinates, date, params);
   const required = [...PRAYERS, 'sunrise', 'sunset'];
-  if (required.some((name) => !(times[name] instanceof Date) || !Number.isFinite(times[name].getTime()))) {
+  if (required.some((name) => !(calculated[name] instanceof Date) || !Number.isFinite(calculated[name].getTime()))) {
     throw calculationError('polarError', 'Prayer times cannot be calculated for this location and date. Please consult a local timetable.');
   }
   // Method adjustments affect the displayed prayer times, not the physical solar events.
-  const sunrise = new Date(times.sunrise.getTime() - (params.methodAdjustments.sunrise || 0) * 60000);
-  const solarNoon = new Date(times.dhuhr.getTime() - (params.methodAdjustments.dhuhr || 0) * 60000);
-  return { times, sunrise, solarNoon };
+  const sunrise = new Date(calculated.sunrise.getTime() - (params.methodAdjustments.sunrise || 0) * 60000);
+  const solarNoon = new Date(calculated.dhuhr.getTime() - (params.methodAdjustments.dhuhr || 0) * 60000);
+  const online = onlineTimes(location, settings, date, timetable);
+  const adjustments = settings.adjustments || {};
+  const times = { sunset: calculated.sunset };
+  for (const name of PRAYERS) {
+    times[name] = new Date((online || calculated)[name].getTime() + (adjustments[name] || 0) * 60000);
+  }
+  const sehri = new Date(times.fajr.getTime() - (adjustments.sehri || 0) * 60000);
+  return { times, sehri, sunrise, solarNoon, source: online ? 'aladhan' : 'local' };
 }
 
-export function getSchedule(location, settings, now = new Date()) {
-  const yesterday = calculateDay(location, settings, now, -1);
-  const today = calculateDay(location, settings, now);
-  const tomorrow = calculateDay(location, settings, now, 1);
+export function getSchedule(location, settings, now = new Date(), timetable = null) {
+  const yesterday = calculateDay(location, settings, now, -1, timetable);
+  const today = calculateDay(location, settings, now, 0, timetable);
+  const tomorrow = calculateDay(location, settings, now, 1, timetable);
   const { times, sunrise, solarNoon } = today;
   const events = [
-    { name: 'isha', time: yesterday.times.isha },
+    ...PRAYERS.map((name) => ({ name, time: yesterday.times[name] })),
     ...PRAYERS.map((name) => ({ name, time: times[name] })),
     { name: 'fajr', time: tomorrow.times.fajr },
   ].sort((a, b) => a.time - b.time);
@@ -63,15 +79,19 @@ export function getSchedule(location, settings, now = new Date()) {
   const next = events.find((event) => event.time > now);
   if (!current || !next) throw calculationError('scheduleError', 'The prayer schedule is unavailable. Please consult a local timetable.');
   const betweenPrayers = now >= sunrise && now < times.dhuhr;
-  const nightLength = tomorrow.times.fajr - times.maghrib;
+  const tahajjudToday = now < times.fajr;
+  const nightStart = tahajjudToday ? yesterday.times.maghrib : times.maghrib;
+  const nightEnd = tahajjudToday ? times.fajr : tomorrow.times.fajr;
+  const nightLength = nightEnd - nightStart;
   if (nightLength <= 0) throw calculationError('nightError', 'The night prayer schedule is unavailable. Please consult a local timetable.');
   return {
     today,
     current: betweenPrayers ? null : current,
     currentEnd: betweenPrayers ? null : current.name === 'fajr' ? sunrise : next.time,
     next,
-    tahajjud: new Date(times.maghrib.getTime() + nightLength * 2 / 3),
-    tahajjudEnd: tomorrow.times.fajr,
+    tahajjud: new Date(nightStart.getTime() + nightLength * 2 / 3),
+    tahajjudEnd: nightEnd,
+    tahajjudToday,
     forbidden: {
       sunrise: [sunrise, new Date(sunrise.getTime() + 15 * 60000)],
       noon: [new Date(solarNoon.getTime() - 10 * 60000), solarNoon],
@@ -111,15 +131,17 @@ export function remainingFraction(start, end, now) {
   return Math.max(0, Math.min(1, (end - now) / duration));
 }
 
-export function formatDates(now, timeZone, language = 'en') {
+export function formatDates(now, timeZone, language = 'en', hijriOffset = 0) {
   const locale = language === 'bn' ? 'bn-BD' : 'en';
   const options = { timeZone, day: 'numeric', month: 'long', year: 'numeric' };
   const gregorian = new Intl.DateTimeFormat(locale, { ...options, calendar: 'gregory', weekday: 'long' }).format(now);
-  const hijriFormatter = new Intl.DateTimeFormat(locale, { ...options, calendar: 'islamic-umalqura' });
+  const hijriFormatter = new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC', calendar: 'islamic-umalqura' });
   if (hijriFormatter.resolvedOptions().calendar !== 'islamic-umalqura') {
     return { gregorian, hijri: null };
   }
-  const hijri = hijriFormatter.formatToParts(now).map((part) =>
+  const date = calendarDate(now, timeZone, hijriOffset);
+  const hijriDay = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12);
+  const hijri = hijriFormatter.formatToParts(hijriDay).map((part) =>
     part.type === 'era' && language === 'bn' ? 'হিজরি' : part.value,
   ).join('');
   return { gregorian, hijri };

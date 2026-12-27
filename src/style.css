@@ -90,6 +90,9 @@ input, select { width: 100%; min-height: 48px; border: 1px solid #9eafa2; border
 .form-divider { height: 1px; margin: 24px 0; background: #cbd6c9; }
 h3 { margin-bottom: 0; font-size: 20px; }
 .coordinate-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.adjustments { margin-top: 18px; }
+.adjustments summary { min-height: 48px; padding: 11px 0; font-size: 16px; font-weight: 700; }
+.adjustments .coordinate-fields { align-items: end; }
 .form-error { color: #a13623; font-size: 16px; }
 .save-button { width: 100%; min-height: 50px; margin-top: 22px; border: 0; border-radius: 8px; color: #fff; background: #183c38; font-weight: 700; }
 @media (min-width: 700px) {

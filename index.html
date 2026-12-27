@@ -45,6 +45,7 @@
             <p class="empty-state" data-i18n="allowLocation">Allow location access to see prayer times.</p>
           </div>
           <div class="sunrise-line"><span data-i18n="sunrise">Sunrise</span><strong id="sunrise">—</strong></div>
+          <p id="source-note" class="help-text" hidden></p>
         </section>
 
         <details class="section more-times">
@@ -80,8 +81,8 @@
 
         <label for="method" data-i18n="calculationMethod">Calculation method</label>
         <select id="method" name="method">
-          <option value="MuslimWorldLeague" data-i18n="methodMuslimWorldLeague">Muslim World League (default)</option>
-          <option value="Karachi" data-i18n="methodKarachi">University of Islamic Sciences, Karachi</option>
+          <option value="MuslimWorldLeague" data-i18n="methodMuslimWorldLeague">Muslim World League</option>
+          <option value="Karachi" data-i18n="methodKarachi">University of Islamic Sciences, Karachi (default)</option>
           <option value="Egyptian" data-i18n="methodEgyptian">Egyptian General Authority</option>
           <option value="NorthAmerica" data-i18n="methodNorthAmerica">North America (ISNA)</option>
           <option value="MoonsightingCommittee" data-i18n="methodMoonsightingCommittee">Moonsighting Committee</option>
@@ -97,6 +98,21 @@
         <select id="madhab" name="madhab"><option value="Shafi" data-i18n="standardMadhab">Standard (Shafi, Maliki, Hanbali)</option><option value="Hanafi" data-i18n="hanafi">Hanafi</option></select>
         <p class="field-help" data-i18n="methodHelp">These are starting defaults, not automatic local recommendations. Check with your mosque. The Umm al-Qura Ramadan Isha adjustment is not applied automatically.</p>
 
+        <details class="adjustments">
+          <summary data-i18n="adjustTimes">Adjust times and Hijri date</summary>
+          <p class="field-help" data-i18n="adjustHelp">Add or subtract minutes to match your mosque's timetable.</p>
+          <div class="coordinate-fields">
+            <div><label for="adjust-fajr" data-i18n="fajr">Fajr</label><select id="adjust-fajr" name="adjust-fajr"></select></div>
+            <div><label for="adjust-dhuhr" data-i18n="dhuhr">Dhuhr</label><select id="adjust-dhuhr" name="adjust-dhuhr"></select></div>
+            <div><label for="adjust-asr" data-i18n="asr">Asr</label><select id="adjust-asr" name="adjust-asr"></select></div>
+            <div><label for="adjust-maghrib" data-i18n="maghrib">Maghrib</label><select id="adjust-maghrib" name="adjust-maghrib"></select></div>
+            <div><label for="adjust-isha" data-i18n="isha">Isha</label><select id="adjust-isha" name="adjust-isha"></select></div>
+            <div><label for="adjust-sehri" data-i18n="sehriMargin">Sehri before Fajr</label><select id="adjust-sehri" name="adjust-sehri"></select></div>
+          </div>
+          <label for="hijri-offset" data-i18n="hijriOffset">Hijri date (days)</label>
+          <select id="hijri-offset" name="hijri-offset"></select>
+        </details>
+
         <div class="form-divider"></div>
         <h3 data-i18n="location">Location</h3>
         <p class="field-help" data-i18n="locationHelp">Use GPS or enter coordinates manually.</p>
@@ -108,6 +124,7 @@
         <label for="timezone" data-i18n="timeZone">Time zone</label>
         <input id="timezone" name="timezone" required placeholder="Asia/Dhaka" />
         <p class="field-help" data-i18n="timeZoneHelp">GPS uses your device's time zone. For another location, enter its IANA time zone, such as Asia/Dhaka.</p>
+        <p class="field-help" data-i18n="privacyNote">To get prayer times, your location rounded to about 1 km is sent to AlAdhan (aladhan.com).</p>
         <p id="form-error" class="form-error" role="alert" hidden></p>
         <button class="save-button" type="submit" data-i18n="saveSettings">Save settings</button>
       </form>

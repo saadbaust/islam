@@ -2,12 +2,19 @@ import '@fontsource/noto-sans-bengali/bengali-400.css';
 import '@fontsource/noto-sans-bengali/bengali-600.css';
 import '@fontsource/noto-sans-bengali/bengali-700.css';
 import './style.css';
+import { fetchTimetable, needsRefresh, timetableKey } from './aladhan.js';
 import { messages, translate } from './i18n.js';
 import { PRAYERS, formatCountdown, formatDates, formatTime, getSchedule, remainingFraction, validTimeZone } from './prayer.js';
 
 const $ = (id) => document.getElementById(id);
 const storageKey = 'still-settings-v1';
-const defaults = { method: 'MuslimWorldLeague', madhab: 'Shafi', language: 'en' };
+const timetableStorageKey = 'still-timetable-v1';
+const defaults = { method: 'Karachi', madhab: 'Hanafi', language: 'bn', adjustments: {}, hijriOffset: 0 };
+const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+const minuteChoices = { ...Object.fromEntries(PRAYERS.map((name) => [name, range(-30, 30)])), sehri: range(0, 30) };
+const hijriChoices = range(-2, 2);
+const retryDelay = 60000;
+const updateRetryDelay = 15 * 60000;
 const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 let settings = { ...defaults };
 let location = null;
@@ -17,6 +24,10 @@ let lastTick = null;
 let locationRequest = 0;
 let status = null;
 let formError = null;
+let timetable = null;
+let lastAttempt = 0;
+let updatingKey = null;
+let nextUpdateTry = 0;
 
 function t(key, values) {
   return translate(settings.language, key, values);
@@ -51,10 +62,76 @@ function restoreSettings() {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
     if (saved?.settings) settings = { ...defaults, ...saved.settings };
     if (!messages[settings.language]) settings.language = defaults.language;
+    const savedAdjustments = settings.adjustments || {};
+    settings.adjustments = Object.fromEntries(Object.entries(minuteChoices).map(([name, choices]) =>
+      [name, choices.includes(savedAdjustments[name]) ? savedAdjustments[name] : 0]));
+    if (!hijriChoices.includes(settings.hijriOffset)) settings.hijriOffset = 0;
     if (saved?.location) location = saved.location;
   } catch {
     showStatus('storageReadError', true);
   }
+  try {
+    timetable = JSON.parse(localStorage.getItem(timetableStorageKey) || 'null');
+    if (!Number.isFinite(timetable?.fetchedAt)) timetable = null;
+  } catch {
+    timetable = null; // It is only a copy of online data, so it can be downloaded again.
+  }
+}
+
+async function updateTimetable() {
+  if (!location || !schedule || Date.now() < nextUpdateTry) return;
+  const key = timetableKey(location, settings);
+  const now = new Date();
+  if (updatingKey === key || !needsRefresh(timetable, key, now, location.timeZone)) return;
+  updatingKey = key;
+  try {
+    const updated = await fetchTimetable(location, settings, now, timetable);
+    if (updatingKey !== key) return;
+    timetable = updated;
+    // If only one of two years arrived, wait before asking for the other.
+    nextUpdateTry = Date.now() + updateRetryDelay;
+    render();
+    try {
+      localStorage.setItem(timetableStorageKey, JSON.stringify(timetable));
+    } catch {
+      // The times still work now and will be downloaded again next time.
+    }
+  } catch {
+    // Offline or AlAdhan is unavailable: saved or calculated times stay on screen.
+    if (updatingKey === key) nextUpdateTry = Date.now() + updateRetryDelay;
+  } finally {
+    if (updatingKey === key) updatingKey = null;
+  }
+}
+
+function updateNow() {
+  nextUpdateTry = 0;
+  updateTimetable();
+}
+
+function fillChoices(select, choices, label) {
+  const { value } = select;
+  const number = new Intl.NumberFormat(settings.language === 'bn' ? 'bn-BD' : 'en', { signDisplay: 'exceptZero' });
+  select.replaceChildren(...choices.map((choice) => new Option(label(number.format(choice)), String(choice))));
+  select.value = value || '0';
+}
+
+function renderChoices() {
+  for (const [name, choices] of Object.entries(minuteChoices)) {
+    fillChoices($(`adjust-${name}`), choices, (count) => t('minutes', { count: name === 'sehri' ? count.replace('+', '') : count }));
+  }
+  fillChoices($('hijri-offset'), hijriChoices, (count) => count);
+}
+
+function renderSource() {
+  $('source-note').hidden = !schedule;
+  if (!schedule) return;
+  if (schedule.today.source !== 'aladhan') {
+    $('source-note').textContent = t('sourceLocal');
+    return;
+  }
+  const date = new Intl.DateTimeFormat(settings.language === 'bn' ? 'bn-BD' : 'en', { dateStyle: 'long' }).format(timetable.fetchedAt);
+  $('source-note').textContent = t('sourceOnline', { date });
 }
 
 function applyLanguage() {
@@ -66,6 +143,7 @@ function applyLanguage() {
   document.querySelectorAll('[data-i18n-aria-label]').forEach((element) => {
     element.setAttribute('aria-label', t(element.dataset.i18nAriaLabel));
   });
+  renderChoices();
   if (status) showStatus(status.key, status.isError);
   if (formError) showFormError(formError);
   renderDates(new Date());
@@ -97,15 +175,17 @@ function updateCountdown(now) {
 }
 
 function renderDates(now) {
-  const dates = formatDates(now, location?.timeZone || deviceTimeZone, settings.language);
+  const dates = formatDates(now, location?.timeZone || deviceTimeZone, settings.language, settings.hijriOffset);
   $('today-date').textContent = dates.gregorian;
   $('hijri-date').textContent = dates.hijri || t('hijriUnavailable');
 }
 
 function render(now = new Date()) {
   if (!location) return;
+  lastAttempt = now.getTime();
   try {
-    schedule = getSchedule(location, settings, now);
+    schedule = getSchedule(location, settings, now, timetable);
+    if (status?.fromCalculation) showStatus(null);
     lastDay = dateKey(now);
     const { times } = schedule.today;
     renderDates(now);
@@ -136,13 +216,14 @@ function render(now = new Date()) {
       list.append(row);
     }
     $('sunrise').textContent = displayTime(schedule.today.sunrise);
-    $('sehri').textContent = displayTime(times.fajr);
+    $('sehri').textContent = displayTime(schedule.today.sehri);
     $('iftar').textContent = displayTime(times.maghrib);
     $('tahajjud').textContent = displayTime(schedule.tahajjud);
-    $('tahajjud-note').textContent = t('tahajjudUntil', { time: displayTime(schedule.tahajjudEnd) });
+    $('tahajjud-note').textContent = t(schedule.tahajjudToday ? 'tahajjudUntilToday' : 'tahajjudUntil', { time: displayTime(schedule.tahajjudEnd) });
     for (const name of ['sunrise', 'noon', 'sunset']) {
       $(`forbidden-${name}`).textContent = schedule.forbidden[name].map(displayTime).join(' – ');
     }
+    renderSource();
   } catch (error) {
     schedule = null;
     $('hero-title').textContent = t('currentPrayer');
@@ -155,7 +236,10 @@ function render(now = new Date()) {
     $('prayer-list').replaceChildren();
     for (const id of ['sunrise', 'sehri', 'iftar', 'tahajjud', 'forbidden-sunrise', 'forbidden-noon', 'forbidden-sunset']) $(id).textContent = '—';
     if (!error.code || !messages.en[error.code]) console.error(error);
-    showStatus(error.code && messages.en[error.code] ? error.code : 'unexpectedError', true);
+    renderSource();
+    const key = error.code && messages.en[error.code] ? error.code : 'unexpectedError';
+    if (status?.key !== key) showStatus(key, true);
+    status.fromCalculation = true;
   }
 }
 
@@ -166,6 +250,8 @@ function populateForm() {
   $('latitude').value = location?.latitude ?? '';
   $('longitude').value = location?.longitude ?? '';
   $('timezone').value = location?.timeZone || deviceTimeZone || '';
+  for (const name of Object.keys(minuteChoices)) $(`adjust-${name}`).value = String(settings.adjustments[name] || 0);
+  $('hijri-offset').value = String(settings.hijriOffset);
   showFormError(null);
 }
 
@@ -192,6 +278,7 @@ function requestLocation() {
       showStatus(null);
       render();
       storeSettings();
+      updateNow();
       if ($('settings-dialog').open) {
         $('latitude').value = location.latitude;
         $('longitude').value = location.longitude;
@@ -233,22 +320,30 @@ $('settings-form').addEventListener('submit', (event) => {
     location.longitude === longitude && location.timeZone === timeZone;
   locationRequest++;
   location = { latitude, longitude, timeZone, source: unchangedGps ? 'gps' : 'manual' };
-  settings = { ...settings, method: $('method').value, madhab: $('madhab').value };
+  settings = {
+    ...settings, method: $('method').value, madhab: $('madhab').value, hijriOffset: Number($('hijri-offset').value),
+    adjustments: Object.fromEntries(Object.keys(minuteChoices).map((name) => [name, Number($(`adjust-${name}`).value)])),
+  };
   $('settings-dialog').close();
   showStatus(null);
   render();
   storeSettings();
+  updateNow();
 });
+window.addEventListener('online', updateNow);
 
 restoreSettings();
 applyLanguage();
+updateTimetable();
 if (!location || location.source === 'gps') requestLocation();
 setInterval(() => {
   const now = new Date();
   if (!location || !schedule) {
     renderDates(now);
+    if (location && Math.abs(now - lastAttempt) >= retryDelay) render(now);
     return;
   }
+  updateTimetable();
   if (dateKey(now) !== lastDay || now >= schedule.next.time ||
       (schedule.currentEnd && now >= schedule.currentEnd) || (lastTick && now < lastTick)) {
     render(now);
